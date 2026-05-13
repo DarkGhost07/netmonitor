@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NetMonitor — Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117; --card: #1a1d27; --border: #2a2d3a;
+    --accent: #1e90ff; --green: #00e676; --orange: #ff9800;
+    --red: #f44336; --text: #e0e0e0; --muted: #888;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', sans-serif; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 24px; border-bottom: 1px solid var(--border);
+    background: var(--card);
+  }
+  header h1 { font-size: 1.3rem; color: var(--accent); }
+  #status-dot { width: 10px; height: 10px; border-radius: 50%;
+    background: var(--green); display: inline-block; margin-right: 8px;
+    animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  nav {
+    display: flex; gap: 4px; padding: 12px 20px;
+    background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  nav button {
+    padding: 7px 18px; border-radius: 6px; border: 1px solid var(--border);
+    background: transparent; color: var(--muted); cursor: pointer; font-size: .85rem;
+    transition: all .2s;
+  }
+  nav button.active, nav button:hover {
+    background: var(--accent); color: #fff; border-color: var(--accent);
+  }
+
+  .page { display: none; padding: 20px; }
+  .page.active { display: block; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  @media(max-width:900px){ .grid,.grid-3{ grid-template-columns:1fr; } }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px;
+  }
+  .card h2 { font-size: .9rem; color: var(--accent); margin-bottom: 14px;
+    text-transform: uppercase; letter-spacing: .05em; }
+  .full { grid-column: 1 / -1; }
+
+  table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  th { color: var(--muted); font-weight: 600; text-align: left;
+    padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(30,144,255,.06); }
+
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: .72rem; font-weight: 600; }
+  .badge-blue  { background: rgba(30,144,255,.2); color: var(--accent); }
+  .badge-green { background: rgba(0,230,118,.15); color: var(--green); }
+  .badge-red   { background: rgba(244,67,54,.2);  color: var(--red); }
+  .badge-orange{ background: rgba(255,152,0,.2);  color: var(--orange); }
+
+  .bar-wrap { height: 5px; background: var(--border); border-radius: 3px; margin-top: 4px; }
+  .bar-fill  { height: 5px; border-radius: 3px; background: var(--accent); transition: width .4s; }
+
+  #alerts-banner { display:none; margin-bottom: 16px;
+    background: rgba(244,67,54,.1); border: 1px solid var(--red);
+    border-radius: 10px; padding: 14px 16px; }
+  #alerts-banner h3 { color: var(--red); font-size: .9rem; margin-bottom: 8px; }
+  #alerts-banner ul { list-style: none; font-size: .82rem; }
+  #alerts-banner ul li { padding: 3px 0; }
+  #alerts-banner button {
+    margin-top: 10px; padding: 5px 14px; border: 1px solid var(--red);
+    background: transparent; color: var(--red); border-radius: 6px;
+    cursor: pointer; font-size: .8rem;
+  }
+  #alerts-banner button:hover { background: rgba(244,67,54,.2); }
+
+  /* ── Speed Test ── */
+  .speedtest-wrap { text-align: center; padding: 10px 0; }
+  .speed-circles { display: flex; justify-content: center; gap: 40px; margin: 20px 0; }
+  .speed-circle {
+    width: 130px; height: 130px; border-radius: 50%;
+    border: 4px solid var(--border); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; position: relative;
+    transition: border-color .4s;
+  }
+  .speed-circle.active { border-color: var(--accent); box-shadow: 0 0 20px rgba(30,144,255,.3); }
+  .speed-circle.done-down { border-color: var(--green); }
+  .speed-circle.done-up   { border-color: var(--orange); }
+  .speed-val { font-size: 1.6rem; font-weight: 700; color: var(--text); }
+  .speed-unit { font-size: .75rem; color: var(--muted); }
+  .speed-label { font-size: .8rem; color: var(--muted); margin-top: 4px; }
+
+  .stat-row { display: flex; justify-content: center; gap: 30px; margin: 10px 0 20px; }
+  .stat-item { text-align: center; }
+  .stat-item .val { font-size: 1.1rem; font-weight: 600; color: var(--text); }
+  .stat-item .lbl { font-size: .75rem; color: var(--muted); }
+
+  #btn-speedtest {
+    padding: 10px 32px; background: var(--accent); color: #fff;
+    border: none; border-radius: 8px; font-size: 1rem; cursor: pointer;
+    transition: opacity .2s;
+  }
+  #btn-speedtest:hover { opacity: .85; }
+  #btn-speedtest:disabled { opacity: .4; cursor: not-allowed; }
+  #speed-status { margin-top: 10px; font-size: .85rem; color: var(--muted); min-height: 20px; }
+
+  #progress-bar-wrap { width: 100%; background: var(--border); border-radius: 4px; height: 6px; margin: 14px 0; display:none; }
+  #progress-bar { height: 6px; border-radius: 4px; background: var(--accent); width: 0; transition: width .3s; }
+
+  .history-row { display: flex; align-items: center; gap: 12px;
+    padding: 10px 0; border-bottom: 1px solid var(--border); font-size: .83rem; }
+  .history-row:last-child { border-bottom: none; }
+  .history-icon { font-size: 1.2rem; }
+
+  #last-update { font-size: .75rem; color: var(--muted); margin-bottom: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span id="status-dot"></span>NetMonitor</h1>
+  <span id="clock">--:--:--</span>
+</header>
+
+<nav>
+  <button class="active" onclick="showPage('dashboard', this)">📊 Dashboard</button>
+  <button onclick="showPage('traffic', this)">📈 Tráfico</button>
+  <button onclick="showPage('history', this)">📋 Historial</button>
+  <button onclick="showPage('speedtest', this)">🚀 Test de Internet</button>
+</nav>
+
+<!-- ══════════════════ PÁGINA: DASHBOARD ══════════════════ -->
+<div id="page-dashboard" class="page active" style="padding:20px">
+  <div id="alerts-banner">
+    <h3>⚠️ Alertas de consumo</h3>
+    <ul id="alerts-list"></ul>
+    <button onclick="clearAlerts()">Marcar como vistas</button>
+  </div>
+  <p id="last-update">Actualizando...</p>
+  <div class="grid">
+    <div class="card full">
+      <h2>🔴 Apps activas ahora</h2>
+      <table>
+        <thead><tr><th>Proceso</th><th>Destino</th><th>Puerto</th><th>Conexiones</th><th>Última actividad</th></tr></thead>
+        <tbody id="tbl-active"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>📊 Top apps por tráfico recibido</h2>
+      <div style="position:relative;height:220px"><canvas id="chart-traffic"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>🔗 Conexiones activas en el tiempo</h2>
+      <<div style="position:relative;height:220px"><canvas id="chart-conns"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ PÁGINA: TRÁFICO ══════════════════ -->
+<div id="page-traffic" class="page" style="padding:20px">
+  <div class="grid">
+    <div class="card full">
+      <h2>📊 Tráfico hoy por aplicación</h2>
+      <table>
+        <thead><tr><th>Proceso</th><th>↑ Enviado</th><th>↓ Recibido</th><th>Barra</th></tr></thead>
+        <tbody id="tbl-traffic"></tbody>
+      </table>
+    </div>
+    <div class="card full">
+      <h2>📈 Evolución de tráfico (últimas lecturas)</h2>
+      <div style="position:relative;height:220px"><canvas id="chart-traffic-line"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ PÁGINA: HISTORIAL ══════════════════ -->
+<div id="page-history" class="page" style="padding:20px">
+  <div class="card">
+    <h2>📋 Historial del día</h2>
+    <table>
+      <thead><tr><th>Hora</th><th>App</th><th>Destino</th><th>Puerto</th><th>Estado</th></tr></thead>
+      <tbody id="tbl-history"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════════════ PÁGINA: SPEED TEST ══════════════════ -->
+<div id="page-speedtest" class="page" style="padding:20px">
+  <div class="card" style="max-width:600px;margin:0 auto">
+    <h2>🚀 Test de velocidad de internet</h2>
+    <div class="speedtest-wrap">
+      <div class="speed-circles">
+        <div>
+          <div class="speed-circle" id="circle-down">
+            <span class="speed-val" id="val-down">--</span>
+            <span class="speed-unit">Mbps</span>
+          </div>
+          <div class="speed-label">⬇ Descarga</div>
+        </div>
+        <div>
+          <div class="speed-circle" id="circle-up">
+            <span class="speed-val" id="val-up">--</span>
+            <span class="speed-unit">Mbps</span>
+          </div>
+          <div class="speed-label">⬆ Subida</div>
+        </div>
+      </div>
+
+      <div class="stat-row">
+        <div class="stat-item">
+          <div class="val" id="val-ping">--</div>
+          <div class="lbl">Ping (ms)</div>
+        </div>
+        <div class="stat-item">
+          <div class="val" id="val-jitter">--</div>
+          <div class="lbl">Jitter (ms)</div>
+        </div>
+        <div class="stat-item">
+          <div class="val" id="val-ip">--</div>
+          <div class="lbl">IP Pública</div>
+        </div>
+      </div>
+
+      <div id="progress-bar-wrap"><div id="progress-bar"></div></div>
+      <button id="btn-speedtest" onclick="runSpeedTest()">▶ Iniciar Test</button>
+      <p id="speed-status"></p>
+    </div>
+
+    <div id="speed-history" style="margin-top:20px"></div>
+  </div>
+</div>
+
+<script>
+// ── Navegación ──
+function showPage(name, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── Utilidades ──
+function fmt(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes/1024).toFixed(1) + ' KB';
+  if (bytes < 1073741824) return (bytes/1048576).toFixed(1) + ' MB';
+  return (bytes/1073741824).toFixed(2) + ' GB';
+}
+function timeStr(ts) { return ts ? ts.split(' ')[1] || ts : ''; }
+
+// ── Gráfica: tráfico por app (barra) ──
+const ctxBar = document.getElementById('chart-traffic').getContext('2d');
+const chartBar = new Chart(ctxBar, {
+  type: 'bar',
+  data: { labels: [], datasets: [{
+    label: 'MB Recibidos',
+    data: [],
+    backgroundColor: 'rgba(30,144,255,.7)',
+    borderRadius: 6,
+  }]},
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { ticks: { color: '#888' }, grid: { color: '#2a2d3a' } },
+      y: { ticks: { color: '#888' }, grid: { color: '#2a2d3a' } }
+    }
+  }
+});
+
+// ── Gráfica: conexiones en el tiempo (línea) ──
+const ctxLine = document.getElementById('chart-conns').getContext('2d');
+const connHistory = { labels: [], data: [] };
+const chartLine = new Chart(ctxLine, {
+  type: 'line',
+  data: { labels: [], datasets: [{
+    label: 'Conexiones activas',
+    data: [],
+    borderColor: '#00e676',
+    backgroundColor: 'rgba(0,230,118,.1)',
+    tension: 0.4, fill: true, pointRadius: 2,
+  }]},
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { ticks: { color: '#888', maxTicksLimit: 8 }, grid: { color: '#2a2d3a' } },
+      y: { ticks: { color: '#888' }, grid: { color: '#2a2d3a' }, beginAtZero: true }
+    }
+  }
+});
+
+// ── Gráfica: tráfico línea (página Tráfico) ──
+const ctxTL = document.getElementById('chart-traffic-line').getContext('2d');
+const trafficLineHistory = {};
+const chartTrafficLine = new Chart(ctxTL, {
+  type: 'line',
+  data: { labels: [], datasets: [] },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { labels: { color: '#888', boxWidth: 12 } } },
+    scales: {
+      x: { ticks: { color: '#888', maxTicksLimit: 8 }, grid: { color: '#2a2d3a' } },
+      y: { ticks: { color: '#888' }, grid: { color: '#2a2d3a' }, beginAtZero: true }
+    }
+  }
+});
+
+const COLORS = ['#1e90ff','#00e676','#ff9800','#f44336','#ab47bc','#26c6da','#ffee58'];
+
+function updateTrafficLine(trafficData) {
+  const now = new Date().toLocaleTimeString();
+  const labels = chartTrafficLine.data.labels;
+  labels.push(now);
+  if (labels.length > 20) labels.shift();
+
+  trafficData.slice(0, 5).forEach((row, i) => {
+    let ds = chartTrafficLine.data.datasets.find(d => d.label === row.proc_name);
+    if (!ds) {
+      ds = {
+        label: row.proc_name,
+        data: new Array(labels.length - 1).fill(0),
+        borderColor: COLORS[i % COLORS.length],
+        backgroundColor: 'transparent',
+        tension: 0.4, pointRadius: 2,
+      };
+      chartTrafficLine.data.datasets.push(ds);
+    }
+    ds.data.push(parseFloat((row.bytes_recv / 1048576).toFixed(2)));
+    if (ds.data.length > 20) ds.data.shift();
+  });
+  chartTrafficLine.update('none');
+}
+
+// ── Fetchers ──
+async function fetchActive() {
+  const r = await fetch('/api/active');
+  const data = await r.json();
+  const tbody = document.getElementById('tbl-active');
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center">Sin conexiones activas</td></tr>';
+    return 0;
+  }
+  tbody.innerHTML = data.map(row => `
+    <tr>
+      <td><span class="badge badge-blue">${row.proc_name}</span></td>
+      <td>${row.remote_host}</td>
+      <td>${row.remote_port}</td>
+      <td><span class="badge badge-green">${row.conn_count}</span></td>
+      <td style="color:var(--muted)">${timeStr(row.last_seen)}</td>
+    </tr>`).join('');
+  return data.reduce((s, r) => s + r.conn_count, 0);
+}
+
+async function fetchTraffic() {
+  const r = await fetch('/api/traffic');
+  const data = await r.json();
+  const tbody = document.getElementById('tbl-traffic');
+  if (!data.length) return;
+
+  const maxRecv = Math.max(...data.map(d => d.bytes_recv), 1);
+
+  // Tabla
+  tbody.innerHTML = data.map(row => {
+    const pct = Math.round((row.bytes_recv / maxRecv) * 100);
+    return `<tr>
+      <td>${row.proc_name}</td>
+      <td style="color:var(--muted)">${fmt(row.bytes_sent)}</td>
+      <td style="font-weight:600">${fmt(row.bytes_recv)}</td>
+      <td style="width:120px">
+        <div class="bar-wrap"><div class="bar-fill" style="width:${pct}%"></div></div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  // Gráfica barra
+  const top = data.slice(0, 8);
+  chartBar.data.labels = top.map(d => d.proc_name);
+  chartBar.data.datasets[0].data = top.map(d => parseFloat((d.bytes_recv/1048576).toFixed(2)));
+  chartBar.update('none');
+
+  updateTrafficLine(data);
+}
+
+async function fetchHistory() {
+  const r = await fetch('/api/history');
+  const data = await r.json();
+  const tbody = document.getElementById('tbl-history');
+  tbody.innerHTML = data.slice(0, 100).map(row => `
+    <tr>
+      <td style="color:var(--muted)">${timeStr(row.timestamp)}</td>
+      <td><span class="badge badge-blue">${row.proc_name}</span></td>
+      <td>${row.remote_host}</td>
+      <td>${row.remote_port}</td>
+      <td><span class="badge ${row.status==='ESTABLISHED'?'badge-green':'badge-orange'}">${row.status}</span></td>
+    </tr>`).join('');
+}
+
+async function fetchAlerts() {
+  const r = await fetch('/api/alerts');
+  const data = await r.json();
+  const unseen = data.filter(a => !a.seen);
+  const banner = document.getElementById('alerts-banner');
+  if (unseen.length) {
+    banner.style.display = 'block';
+    document.getElementById('alerts-list').innerHTML =
+      unseen.map(a => `<li>⚠️ <b>${a.proc_name}</b> — ${a.message} <span style="color:var(--muted)">${timeStr(a.timestamp)}</span></li>`).join('');
+  } else {
+    banner.style.display = 'none';
+  }
+}
+
+async function clearAlerts() {
+  await fetch('/api/alerts/clear', { method: 'POST' });
+  fetchAlerts();
+}
+
+async function refresh() {
+  const totalConns = await fetchActive();
+  await fetchTraffic();
+  await fetchHistory();
+  await fetchAlerts();
+
+  // Actualiza gráfica de conexiones
+  const now = new Date().toLocaleTimeString();
+  connHistory.labels.push(now);
+  connHistory.data.push(totalConns);
+  if (connHistory.labels.length > 20) { connHistory.labels.shift(); connHistory.data.shift(); }
+  chartLine.data.labels = [...connHistory.labels];
+  chartLine.data.datasets[0].data = [...connHistory.data];
+  chartLine.update('none');
+
+  document.getElementById('last-update').textContent = 'Última actualización: ' + new Date().toLocaleTimeString();
+}
+
+// ── Clock ──
+setInterval(() => { document.getElementById('clock').textContent = new Date().toLocaleTimeString(); }, 1000);
+setInterval(refresh, 3000);
+refresh();
+
+// ════════════════════════════════════════
+// SPEED TEST
+// ════════════════════════════════════════
+const speedHistory = [];
+
+async function runSpeedTest() {
+  const btn = document.getElementById('btn-speedtest');
+  btn.disabled = true;
+  resetCircles();
+  showProgress(true);
+  setProgress(5);
+
+  // Verificar si está instalado
+  const statusR = await fetch('/api/speedtest/status');
+  const {available} = await statusR.json();
+
+  if (!available) {
+    setStatus('⬇ Descargando Speedtest CLI por primera vez (~2 MB)...');
+    setProgress(15);
+    const installR = await fetch('/api/speedtest/install');
+    const {ok, error} = await installR.json();
+    if (!ok) {
+      setStatus('❌ Error descargando: ' + error);
+      btn.disabled = false;
+      showProgress(false);
+      return;
+    }
+    setStatus('✅ Instalado. Iniciando test...');
+  }
+
+  setProgress(20);
+
+  // Ping
+  setStatus('Midiendo ping...');
+  const pings = [];
+  for (let i = 0; i < 5; i++) {
+    const t0 = performance.now();
+    try { await fetch('https://www.cloudflare.com/cdn-cgi/trace?_=' + Date.now()); } catch {}
+    pings.push(performance.now() - t0);
+    setProgress(20 + i * 3);
+  }
+  const ping = Math.round(Math.min(...pings));
+  const jitter = Math.round(Math.max(...pings) - Math.min(...pings));
+  document.getElementById('val-ping').textContent = ping;
+  document.getElementById('val-jitter').textContent = jitter;
+
+  // IP pública
+  try {
+    const r = await fetch('https://api.ipify.org?format=json');
+    const d = await r.json();
+    document.getElementById('val-ip').textContent = d.ip;
+  } catch { document.getElementById('val-ip').textContent = 'N/A'; }
+
+  setProgress(35);
+
+  // Descarga
+  setStatus('Midiendo velocidad de descarga...');
+  document.getElementById('circle-down').classList.add('active');
+  const dlR = await fetch('/api/speedtest/download');
+  const dlData = await dlR.json();
+  document.getElementById('circle-down').classList.remove('active');
+  document.getElementById('circle-down').classList.add('done-down');
+  document.getElementById('val-down').textContent = dlData.mbps.toFixed(1);
+  setProgress(70);
+
+  // Subida
+  setStatus('Midiendo velocidad de subida...');
+  document.getElementById('circle-up').classList.add('active');
+  const ulR = await fetch('/api/speedtest/upload');
+  const ulData = await ulR.json();
+  document.getElementById('circle-up').classList.remove('active');
+  document.getElementById('circle-up').classList.add('done-up');
+  document.getElementById('val-up').textContent = ulData.mbps.toFixed(1);
+  setProgress(100);
+
+  setStatus('✅ Test completado');
+  btn.disabled = false;
+
+  const entry = {
+    time: new Date().toLocaleTimeString(),
+    down: dlData.mbps.toFixed(1),
+    up: ulData.mbps.toFixed(1),
+    ping, jitter,
+    ip: document.getElementById('val-ip').textContent
+  };
+  speedHistory.unshift(entry);
+  if (speedHistory.length > 5) speedHistory.pop();
+  renderSpeedHistory();
+  setTimeout(() => showProgress(false), 1000);
+}
+
+async function measureDownload(onProgress) {
+  onProgress(50);
+  const r = await fetch('/api/speedtest/download');
+  const d = await r.json();
+  onProgress(100);
+  return d.mbps || 0;
+}
+
+async function measureUpload(onProgress) {
+  onProgress(50);
+  const r = await fetch('/api/speedtest/upload');
+  const d = await r.json();
+  onProgress(100);
+  return d.mbps || 0;
+}
+
+function renderSpeedHistory() {
+  const el = document.getElementById('speed-history');
+  if (!speedHistory.length) return;
+  el.innerHTML = '<h2 style="font-size:.9rem;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px">Historial de tests</h2>' +
+    speedHistory.map(e => `
+      <div class="history-row">
+        <span class="history-icon">🕐</span>
+        <span style="color:var(--muted);min-width:60px">${e.time}</span>
+        <span>⬇ <b style="color:var(--green)">${e.down}</b> Mbps</span>
+        <span>⬆ <b style="color:var(--orange)">${e.up}</b> Mbps</span>
+        <span>Ping <b>${e.ping}</b> ms</span>
+        <span style="color:var(--muted)">${e.ip}</span>
+      </div>`).join('');
+}
+
+function setStatus(msg) { document.getElementById('speed-status').textContent = msg; }
+function setProgress(pct) { document.getElementById('progress-bar').style.width = pct + '%'; }
+function showProgress(show) { document.getElementById('progress-bar-wrap').style.display = show ? 'block' : 'none'; }
+function resetCircles() {
+  ['circle-down','circle-up'].forEach(id => {
+    const el = document.getElementById(id);
+    el.classList.remove('active','done-down','done-up');
+  });
+  ['val-down','val-up','val-ping','val-jitter'].forEach(id => {
+    document.getElementById(id).textContent = '--';
+  });
+}
+</script>
+</body>
+</html>
